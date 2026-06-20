@@ -1177,6 +1177,22 @@ while (i < SizeOf(input_list))
   SetWidth(width_pt)
   Print("Half SetWidth end")
 
+  # ベトナム語などの拡張ラテン文字 (Latin Extended-B / IPA Extensions /
+  # Latin Extended Additional) を半角化する。
+  # GenJyuuGothicL はこれらを全角で収録しており、かつ Hack 側に該当グリフが
+  # 無いため、そのままだと前段の全角処理で半角ラテンの隣に倍幅で表示されてしまう
+  # (例: "bố phệ" の ố ệ)。全角セルに収まっているグリフを半角セル中央へ移動する。
+  # (Console 版の結合分音記号と同じ 全角->半角 変換)
+  Print("Latin extended (incl. Vietnamese) half width start")
+  SelectNone()
+  SelectMore(0u0180, 0u024f)
+  SelectMore(0u0250, 0u02af)
+  SelectMore(0u1e00, 0u1eff)
+  move_pt = $(((${hackgen_half_width} - ${hackgen_full_width}) / 2))
+  Move(move_pt, 0)
+  SetWidth(${hackgen_half_width})
+  Print("Latin extended (incl. Vietnamese) half width end")
+
   # broken bar は Hack ベースにする
   Select(0u00a6); Clear()
 
@@ -1221,14 +1237,11 @@ while (i < SizeOf(input_list))
     j++
   endloop
 
-  # Save modified GenJyuuGothicL
-  Print("Save " + output_list[i])
-  Save("${tmpdir}/" + output_list[i])
-  Close()
-
-  # Open new file
-  Print("Generate Genjyuu ttf")
-  New()
+  # [LOCAL build workaround for fontforge 20251009] Save() segfaults while
+  # serializing this merged font, so skip the SFD round-trip entirely: apply the
+  # metadata to the current working font and Generate the ttf directly.
+  # (On fontforge 20201107 the original Save/New/MergeFonts round-trip works.)
+  Print("Generate Genjyuu ttf (direct)")
   # Set encoding to Unicode-bmp
   Reencode("unicode")
   # Set configuration
@@ -1255,7 +1268,6 @@ while (i < SizeOf(input_list))
   SetOS2Value("HHeadLineGap",            0)
   SetPanose([2, 11, panoseweight_list[i], 9, 2, 2, 3, 2, 2, 7])
 
-  MergeFonts("${tmpdir}/" + output_list[i])
   Generate("${tmpdir}/" + output_list[i] + ".ttf", "")
   Close()
 
@@ -1375,6 +1387,22 @@ while (i < SizeOf(input_list))
   SetWidth(width_pt)
   Print("Half SetWidth end")
 
+  # ベトナム語などの拡張ラテン文字 (Latin Extended-B / IPA Extensions /
+  # Latin Extended Additional) を半角化する。
+  # GenJyuuGothicL はこれらを全角で収録しており、かつ Hack 側に該当グリフが
+  # 無いため、そのままだと前段の全角処理で半角ラテンの隣に倍幅で表示されてしまう
+  # (例: "bố phệ" の ố ệ)。全角セルに収まっているグリフを半角セル中央へ移動する。
+  # (Console 版の結合分音記号と同じ 全角->半角 変換)
+  Print("Latin extended (incl. Vietnamese) half width start")
+  SelectNone()
+  SelectMore(0u0180, 0u024f)
+  SelectMore(0u0250, 0u02af)
+  SelectMore(0u1e00, 0u1eff)
+  move_pt = $(((${hackgen35_half_width} - ${hackgen35_full_width}) / 2))
+  Move(move_pt, 0)
+  SetWidth(${hackgen35_half_width})
+  Print("Latin extended (incl. Vietnamese) half width end")
+
   # broken bar は Hack ベースにする
   Select(0u00a6); Clear()
 
@@ -1415,14 +1443,11 @@ while (i < SizeOf(input_list))
     j++
   endloop
 
-  # Save modified GenJyuuGothicL
-  Print("Save " + output_list[i])
-  Save("${tmpdir}/" + output_list[i])
-  Close()
-
-  # Open new file
-  Print("Generate Genjyuu ttf")
-  New()
+  # [LOCAL build workaround for fontforge 20251009] Save() segfaults while
+  # serializing this merged font, so skip the SFD round-trip entirely: apply the
+  # metadata to the current working font and Generate the ttf directly.
+  # (On fontforge 20201107 the original Save/New/MergeFonts round-trip works.)
+  Print("Generate Genjyuu ttf (direct)")
   # Set encoding to Unicode-bmp
   Reencode("unicode")
   # Set configuration
@@ -1449,7 +1474,6 @@ while (i < SizeOf(input_list))
   SetOS2Value("HHeadLineGap",            0)
   SetPanose([2, 11, panoseweight_list[i], 3, 2, 2, 3, 2, 2, 7])
 
-  MergeFonts("${tmpdir}/" + output_list[i])
   Generate("${tmpdir}/" + output_list[i] + ".ttf", "")
   Close()
 
@@ -2576,6 +2600,26 @@ $fontforge_command -script ${tmpdir}/${hackgen_box_drawing_light_generator} 2> $
 
 # Generate HackGen35 box drawing light symbols from hinting
 $fontforge_command -script ${tmpdir}/${hackgen35_box_drawing_light_generator} 2> $redirection_stderr || exit 4
+
+# [LOCAL build workaround for fonttools 4.x] pyftmerge aborts when one side has
+# vertical metrics (vhea/vmtx) and the other does not. HackGen is a horizontal
+# font, so strip vertical tables from the GenJyuu sources before merging.
+# (Not needed with the project's pinned fonttools 3.44 on Python 2.)
+for gj in ${tmpdir}/Modified-GenJyuuGothicL*.ttf
+do
+  python3 - "$gj" <<'PYVERT'
+import sys
+from fontTools.ttLib import TTFont
+p = sys.argv[1]
+f = TTFont(p)
+changed = False
+for t in ("vhea", "vmtx", "VORG"):
+    if t in f:
+        del f[t]; changed = True
+if changed:
+    f.save(p)
+PYVERT
+done
 
 # Add hinting HackGen Regular
 for f in ${hackgen_familyname}-Regular.ttf ${hackgen_familyname}${hackgen_console_suffix}-Regular.ttf
